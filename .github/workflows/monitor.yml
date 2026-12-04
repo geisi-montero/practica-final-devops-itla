@@ -1,0 +1,29 @@
+# Monitoreo programado: revisa cada 30 min que la página desplegada siga arriba.
+# Si falla, el workflow se pone en rojo y GitHub envía un correo de alerta al dueño del repo.
+name: Monitoreo
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  disponibilidad:
+    name: Verificar disponibilidad de GitHub Pages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comprobar que la página responde 200
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          REPO="${GITHUB_REPOSITORY#*/}"
+          URL="https://${OWNER}.github.io/${REPO}/"
+          echo "Verificando $URL"
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' "$URL")
+          echo "HTTP $CODE"
+          if [ "$CODE" != "200" ]; then
+            echo "::error::ALERTA: la página desplegada respondió HTTP $CODE"
+            exit 1
+          fi

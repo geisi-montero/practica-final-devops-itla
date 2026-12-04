@@ -1,0 +1,119 @@
+# Pipeline CI/CD — se ejecuta en cada push y pull request hacia main.
+# Etapas: calidad (lint + pruebas + auditoría) → imagen Docker (build + smoke test + ghcr.io) → Pages
+name: CI/CD
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------- 1. Calidad
+  calidad:
+    name: Lint, pruebas y auditoría
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Análisis estático (ESLint)
+        run: npm run lint
+      - name: Pruebas unitarias e integración (con umbral de cobertura)
+        run: npm test
+      - name: Auditoría de dependencias (solo vulnerabilidades altas)
+        run: npm audit --audit-level=high --omit=dev
+      - name: Guardar reporte de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura
+          path: coverage/
+          retention-days: 14
+
+  # ---------------------------------------------------------------- 2. Docker
+  docker:
+    name: Imagen Docker (build, smoke test y publicación)
+    needs: calidad
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Metadatos de la imagen (nombre en minúsculas + tags)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=sha
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Construir imagen (sin publicar aún)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: tareas-devops:ci
+
+      - name: Smoke test del contenedor (arranca y responde /health)
+        run: |
+          docker run -d --name smoke -p 3000:3000 tareas-devops:ci
+          for i in $(seq 1 15); do
+            if curl -fsS http://localhost:3000/health; then echo; echo "Contenedor sano"; exit 0; fi
+            sleep 2
+          done
+          echo "El contenedor no respondió"; docker logs smoke; exit 1
+
+      - name: Iniciar sesión en ghcr.io
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publicar imagen en ghcr.io
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  # ---------------------------------------------------------------- 3. Despliegue
+  deploy-pages:
+    name: Despliegue a GitHub Pages
+    needs: calidad
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,28 @@
+{
+  "title": "Tareas DevOps — Monitoreo",
+  "uid": "tareas-devops",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-15m", "to": "now" },
+  "panels": [
+    { "id": 1, "type": "stat", "title": "Solicitudes totales", "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "expr": "app_solicitudes_total", "refId": "A" } ] },
+    { "id": 2, "type": "stat", "title": "Errores 5xx", "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "expr": "app_errores_total{clase=\"5xx\"}", "refId": "A" } ] },
+    { "id": 3, "type": "stat", "title": "Tareas almacenadas", "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "expr": "app_tareas", "refId": "A" } ] },
+    { "id": 4, "type": "stat", "title": "Latencia promedio (ms)", "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "expr": "app_latencia_promedio_ms", "refId": "A" } ] },
+    { "id": 5, "type": "timeseries", "title": "Solicitudes por segundo", "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "expr": "rate(app_solicitudes_total[1m])", "refId": "A" } ] },
+    { "id": 6, "type": "logs", "title": "Logs de la aplicación (Loki)", "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [ { "expr": "{job=\"tareas-app\"}", "refId": "A" } ] }
+  ]
+}

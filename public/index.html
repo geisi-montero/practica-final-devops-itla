@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tareas DevOps — ITLA</title>
+  <style>
+    :root { --azul: #1f3b63; --acento: #2f7de1; --gris: #6b7280; --borde: #e5e7eb; --fondo: #f6f8fb; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--fondo); color: #1f2937; margin: 0; }
+    main { max-width: 640px; margin: 40px auto; padding: 0 16px; }
+    h1 { color: var(--azul); margin-bottom: 4px; }
+    .sub { color: var(--gris); margin-top: 0; }
+    #aviso { background: #fff7e0; border: 1px solid #f3d27a; padding: 10px 12px; border-radius: 8px; font-size: .92rem; }
+    form { display: flex; gap: 8px; margin: 18px 0; }
+    input { flex: 1; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 8px; font-size: 1rem; }
+    button { padding: 10px 16px; border: 0; border-radius: 8px; background: var(--acento); color: #fff; font-weight: 600; cursor: pointer; }
+    button:hover { filter: brightness(.95); }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--borde); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+    li span { flex: 1; cursor: pointer; }
+    li.hecha span { text-decoration: line-through; color: var(--gris); }
+    li button.borrar { background: transparent; color: #b42318; padding: 4px 8px; font-size: 1.1rem; }
+    #error { color: #b42318; min-height: 1.2em; font-size: .9rem; }
+    footer { margin-top: 28px; font-size: .85rem; color: var(--gris); }
+    footer a { color: var(--acento); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Lista de tareas</h1>
+  <p class="sub">Proyecto Final — Electiva 1: Introducción a DevOps (ITLA)</p>
+  <p id="aviso">Versión estática (GitHub Pages). Ejecuta la app con Docker o <code>npm start</code> para usar la API.</p>
+  <form id="f">
+    <input id="t" placeholder="Nueva tarea" maxlength="100" required>
+    <button>Agregar</button>
+  </form>
+  <div id="error" role="alert"></div>
+  <ul id="l"></ul>
+  <footer>
+    Endpoints: <a href="health">/health</a> · <a href="metrics">/metrics</a> · <a href="alerts">/alerts</a>
+  </footer>
+</main>
+<script>
+  const lista = document.getElementById('l');
+  const aviso = document.getElementById('aviso');
+  const errorBox = document.getElementById('error');
+
+  async function api(ruta, opciones) {
+    const r = await fetch(ruta, opciones);
+    if (!r.ok && r.status !== 204) {
+      let msg = 'Error ' + r.status;
+      try { msg = (await r.json()).error || msg; } catch { /* sin cuerpo JSON */ }
+      throw new Error(msg);
+    }
+    return r.status === 204 ? null : r.json();
+  }
+
+  async function cargar() {
+    let tareas;
+    try { tareas = await api('api/tareas'); } catch { return; /* sin API: modo estático */ }
+    aviso.hidden = true;
+    lista.innerHTML = '';
+    tareas.forEach(t => {
+      const li = document.createElement('li');
+      if (t.completada) li.className = 'hecha';
+      const texto = document.createElement('span');
+      texto.textContent = t.titulo;
+      texto.onclick = async () => { await api('api/tareas/' + t.id, { method: 'PATCH' }); cargar(); };
+      const borrar = document.createElement('button');
+      borrar.className = 'borrar'; borrar.textContent = '✕'; borrar.title = 'Eliminar';
+      borrar.onclick = async () => { await api('api/tareas/' + t.id, { method: 'DELETE' }); cargar(); };
+      li.append(texto, borrar);
+      lista.appendChild(li);
+    });
+  }
+
+  document.getElementById('f').onsubmit = async e => {
+    e.preventDefault();
+    errorBox.textContent = '';
+    const campo = document.getElementById('t');
+    try {
+      await api('api/tareas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ titulo: campo.value }) });
+      campo.value = '';
+      cargar();
+    } catch (err) { errorBox.textContent = err.message; }
+  };
+  cargar();
+</script>
+</body>
+</html>

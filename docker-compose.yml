@@ -1,0 +1,54 @@
+# Stack local completo: app + monitoreo (Prometheus, Grafana) + logs centralizados (Loki, Promtail).
+# Uso:  docker compose up -d --build
+services:
+  app:
+    build: .
+    image: tareas-devops:local
+    container_name: tareas-app
+    ports: ["3000:3000"]
+    environment:
+      ENABLE_CHAOS: "true"   # habilita /debug/error para demostrar alertas (solo demo)
+    volumes:
+      - app-data:/data
+    labels:
+      logging: "promtail"
+      logging_jobname: "tareas-app"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: prometheus
+    ports: ["9090:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
+    depends_on: [app]
+
+  loki:
+    image: grafana/loki:3.2.1
+    container_name: loki
+    ports: ["3100:3100"]
+    command: -config.file=/etc/loki/local-config.yaml
+
+  promtail:
+    image: grafana/promtail:3.2.1
+    container_name: promtail
+    volumes:
+      - ./monitoring/promtail.yml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: -config.file=/etc/promtail/config.yml
+    depends_on: [loki]
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: grafana
+    ports: ["3001:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus, loki]
+
+volumes:
+  app-data:

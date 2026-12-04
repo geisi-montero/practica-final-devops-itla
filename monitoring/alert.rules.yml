@@ -1,0 +1,25 @@
+groups:
+  - name: tareas-app
+    rules:
+      - alert: AppCaida
+        expr: up{job="tareas-app"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "La aplicación no responde"
+          description: "Prometheus no puede leer las métricas de la app desde hace 30 s."
+
+      - alert: ErroresServidor
+        expr: increase(app_errores_total{clase="5xx"}[1m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "Se detectaron errores 5xx"
+          description: "La app devolvió al menos un error 500 en el último minuto."
+
+      - alert: LatenciaAlta
+        expr: app_latencia_promedio_ms > 500
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Latencia promedio alta"
+          description: "La latencia promedio supera los 500 ms."
