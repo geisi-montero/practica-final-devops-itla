@@ -22,7 +22,7 @@ describe('validarTitulo (unitaria)', () => {
 
 describe('validarId (unitaria)', () => {
   test('devuelve el número para ids válidos', () => {
-    expect(validarId('5')).toBe(6);
+    expect(validarId('5')).toBe(5);
   });
   test('devuelve null para ids inválidos', () => {
     expect(validarId('abc')).toBeNull();
